@@ -1,0 +1,160 @@
+# ---------------------------------------------------------------------------
+# Redis Sentinel cluster
+#   - redis-master-gocraft        (port 6379)
+#   - redis-replica-gocraft-1/2   (replicate from master)
+#   - redis-sentinel-gocraft-1/2/3 (quorum = 2, port 26379 each)
+# ---------------------------------------------------------------------------
+
+networks:
+  redis-net:
+    driver: bridge
+
+services:
+  dev:
+    image: golang:1.24-bookworm
+    container_name: gocraft-dev
+    working_dir: /workspace
+    command: sleep infinity  # keeps the container alive; VS Code attaches here
+    volumes:
+      - ..:/workspace:cached
+      - go-cache:/root/.cache/go       # build cache
+      - go-pkg:/go/pkg                 # module download cache
+    environment:
+      # Use Sentinel inside the container — hostnames resolve via docker dns
+      REDIS_MODE: sentinel
+      REDIS_SENTINEL_ADDRS: redis-sentinel-gocraft-1:26379,redis-sentinel-gocraft-2:26379,redis-sentinel-gocraft-3:26379
+      REDIS_SENTINEL_MASTER: mymaster
+      REDIS_POOL_MAX_ACTIVE: "100"
+      REDIS_POOL_MAX_IDLE: "10"
+      GOPATH: /go
+      GOFLAGS: -mod=mod
+    networks:
+      - redis-net
+    depends_on:
+      - redis-sentinel-gocraft-1
+      - redis-sentinel-gocraft-2
+      - redis-sentinel-gocraft-3
+
+  # ---- Master ---------------------------------------------------------
+  redis-master-gocraft:
+    image: redis:7.2-alpine
+    container_name: redis-master-gocraft
+    command: redis-server --port 6379 --loglevel notice
+    ports:
+      - "6379:6379"
+    networks:
+      - redis-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---- Replicas -------------------------------------------------------
+  redis-replica-gocraft-1:
+    image: redis:7.2-alpine
+    container_name: redis-replica-gocraft-1
+    command: redis-server --port 6379 --replicaof redis-master-gocraft 6379 --loglevel notice
+    networks:
+      - redis-net
+    depends_on:
+      redis-master-gocraft:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis-replica-gocraft-2:
+    image: redis:7.2-alpine
+    container_name: redis-replica-gocraft-2
+    command: redis-server --port 6379 --replicaof redis-master-gocraft 6379 --loglevel notice
+    networks:
+      - redis-net
+    depends_on:
+      redis-master-gocraft:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ---- Sentinels ------------------------------------------------------
+  # Each sentinel writes its own ephemeral config at startup so the
+  # container stays stateless (no bind-mounted conf files needed).
+  redis-sentinel-gocraft-1:
+    image: redis:7.2-alpine
+    container_name: redis-sentinel-gocraft-1
+    command: >
+      sh -c '
+        echo "port 26379" > /tmp/sentinel.conf &&
+        echo "sentinel monitor mymaster redis-master-gocraft 6379 2" >> /tmp/sentinel.conf &&
+        echo "sentinel down-after-milliseconds mymaster 5000" >> /tmp/sentinel.conf &&
+        echo "sentinel failover-timeout mymaster 30000" >> /tmp/sentinel.conf &&
+        echo "sentinel parallel-syncs mymaster 1" >> /tmp/sentinel.conf &&
+        echo "sentinel resolve-hostnames yes" >> /tmp/sentinel.conf &&
+        echo "sentinel announce-hostnames yes" >> /tmp/sentinel.conf &&
+        redis-sentinel /tmp/sentinel.conf
+      '
+    ports:
+      - "26379:26379"
+    networks:
+      - redis-net
+    depends_on:
+      redis-replica-gocraft-1:
+        condition: service_healthy
+      redis-replica-gocraft-2:
+        condition: service_healthy
+
+  redis-sentinel-gocraft-2:
+    image: redis:7.2-alpine
+    container_name: redis-sentinel-gocraft-2
+    command: >
+      sh -c '
+        echo "port 26379" > /tmp/sentinel.conf &&
+        echo "sentinel monitor mymaster redis-master-gocraft 6379 2" >> /tmp/sentinel.conf &&
+        echo "sentinel down-after-milliseconds mymaster 5000" >> /tmp/sentinel.conf &&
+        echo "sentinel failover-timeout mymaster 30000" >> /tmp/sentinel.conf &&
+        echo "sentinel parallel-syncs mymaster 1" >> /tmp/sentinel.conf &&
+        echo "sentinel resolve-hostnames yes" >> /tmp/sentinel.conf &&
+        echo "sentinel announce-hostnames yes" >> /tmp/sentinel.conf &&
+        redis-sentinel /tmp/sentinel.conf
+      '
+    ports:
+      - "26380:26379"
+    networks:
+      - redis-net
+    depends_on:
+      redis-replica-gocraft-1:
+        condition: service_healthy
+      redis-replica-gocraft-2:
+        condition: service_healthy
+
+  redis-sentinel-gocraft-3:
+    image: redis:7.2-alpine
+    container_name: redis-sentinel-gocraft-3
+    command: >
+      sh -c '
+        echo "port 26379" > /tmp/sentinel.conf &&
+        echo "sentinel monitor mymaster redis-master-gocraft 6379 2" >> /tmp/sentinel.conf &&
+        echo "sentinel down-after-milliseconds mymaster 5000" >> /tmp/sentinel.conf &&
+        echo "sentinel failover-timeout mymaster 30000" >> /tmp/sentinel.conf &&
+        echo "sentinel parallel-syncs mymaster 1" >> /tmp/sentinel.conf &&
+        echo "sentinel resolve-hostnames yes" >> /tmp/sentinel.conf &&
+        echo "sentinel announce-hostnames yes" >> /tmp/sentinel.conf &&
+        redis-sentinel /tmp/sentinel.conf
+      '
+    ports:
+      - "26381:26379"
+    networks:
+      - redis-net
+    depends_on:
+      redis-replica-gocraft-1:
+        condition: service_healthy
+      redis-replica-gocraft-2:
+        condition: service_healthy
+volumes:
+  go-cache:
+  go-pkg:

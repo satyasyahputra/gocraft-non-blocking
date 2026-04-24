@@ -1,0 +1,14 @@
+# Binaries
+gocraft-proof
+gocraft-seed
+gocraft-analyze
+
+# Result / log files
+result.txt
+worker.log
+
+# Environment overrides (keep .env.example committed)
+.env.local
+
+# Go toolchain cache
+vendor/

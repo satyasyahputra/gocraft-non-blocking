@@ -1,0 +1,17 @@
+{
+  "name": "gocraft-non-blocking",
+
+  // Use both composes: base infra first, then the dev overlay
+  "dockerComposeFile": ["docker-compose.yml"],
+  "service": "dev",
+  "workspaceFolder": "/workspace",
+
+  // Forward sentinel & Redis ports so host tools (redis-cli, web UI) work
+  // "forwardPorts": [6379, 26379, 26380, 26381],
+  "portsAttributes": {
+    "6379":  { "label": "Redis Master",     "onAutoForward": "silent" },
+    "26379": { "label": "Sentinel 1",       "onAutoForward": "silent" },
+    "26380": { "label": "Sentinel 2",       "onAutoForward": "silent" },
+    "26381": { "label": "Sentinel 3",       "onAutoForward": "silent" }
+  }
+}
