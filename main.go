@@ -136,33 +136,36 @@ func main() {
 
 	const concurrency = 20
 
-	// Single pool, 60 goroutines total (20 per job type).
-	// MaxConcurrency per job key ensures no queue starves the others.
-	workerPool := work.NewWorkerPool(JobContext{}, uint(concurrency*3), namespace, pool)
-
-	workerPool.JobWithOptions(JobIndex, work.JobOptions{
+	indexPool := work.NewWorkerPool(JobContext{}, uint(concurrency), namespace, pool)
+	indexPool.JobWithOptions(JobIndex, work.JobOptions{
 		MaxConcurrency: uint(concurrency),
 		Priority:       1,
 	}, ctx.HandleIndex)
 
-	workerPool.JobWithOptions(JobReindex, work.JobOptions{
+	reindexPool := work.NewWorkerPool(JobContext{}, uint(concurrency), namespace, pool)
+	reindexPool.JobWithOptions(JobReindex, work.JobOptions{
 		MaxConcurrency: uint(concurrency),
 		Priority:       1,
 	}, ctx.HandleReindex)
 
-	workerPool.JobWithOptions(JobAudit, work.JobOptions{
+	auditPool := work.NewWorkerPool(JobContext{}, uint(concurrency), namespace, pool)
+	auditPool.JobWithOptions(JobAudit, work.JobOptions{
 		MaxConcurrency: uint(concurrency),
 		Priority:       1,
 	}, ctx.HandleAudit)
 
-	workerPool.Start()
-	log.Println("Worker pool started — waiting for jobs (Ctrl+C to quit)")
+	indexPool.Start()
+	reindexPool.Start()
+	auditPool.Start()
+	log.Println("Worker pools started — waiting for jobs (Ctrl+C to quit)")
 
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
 	<-quit
 
-	log.Println("Shutting down worker pool…")
-	workerPool.Stop()
+	log.Println("Shutting down worker pools…")
+	indexPool.Stop()
+	reindexPool.Stop()
+	auditPool.Stop()
 	log.Printf("Done. Results written to %s", resultFile)
 }

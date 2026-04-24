@@ -20,19 +20,18 @@ By feeding thousands of jobs into all three queues simultaneously, the system pr
 
 ## Getting Started
 
-### 1. Start the Redis Sentinel Cluster
+This project is configured to run entirely inside a **VS Code Devcontainer**. This is the required way to run and develop the project.
 
-To run the application, you first need to start the Redis infrastructure:
+### 1. Open in Devcontainer
 
-```bash
-make docker.up
-```
-
-*This will spin up a highly available Redis Sentinel cluster in the background using Docker Compose.*
+Open this folder in VS Code and click **Reopen in Container** when prompted (or via the Command Palette). Doing so will:
+- Automatically spin up the highly available Redis Sentinel infrastructure (1 Master, 2 Replicas, 3 Sentinels) in the background.
+- Boot a Go 1.24 container that shares the same Docker network.
+- Pre-configure all `REDIS_*` environment variables.
 
 ### 2. Run the Full Proof (Automated)
 
-The easiest way to run the entire demonstration is to use the automated `proof` target. This spins up the worker in the background, seeds the jobs, waits for completion, safely shuts the worker down, and then runs the analyzer.
+Once inside the Devcontainer terminal, the easiest way to run the entire demonstration is to use the automated `proof` target. This spins up the worker in the background, seeds the jobs, waits for completion, safely shuts the worker down, and then runs the analyzer.
 
 ```bash
 make proof
@@ -65,29 +64,21 @@ audit             500       54       10       99                   16:47:05.105 
    This means none of the queues blocked the others.
 ```
 
-### 3. Cleanup
-
-When you are done testing, tear down the Redis containers:
-
-```bash
-make docker.down
-```
-
 ---
 
 ## Running Manually
 
-If you prefer to run the components independently (for example, in separate terminal tabs):
+If you prefer to run the components independently inside the Devcontainer (for example, in separate terminal tabs):
 
 1. **Start the worker:**
    ```bash
-   REDIS_MODE=sentinel make worker
+   make worker
    ```
    *(Keep this running. It will append results to `result.txt`)*
 
-2. **Seed the jobs (in a new terminal):**
+2. **Seed the jobs (in a new Devcontainer terminal):**
    ```bash
-   REDIS_MODE=sentinel make seed
+   make seed
    ```
 
 3. **Wait for jobs to drain** and press `Ctrl+C` in the worker terminal.
@@ -96,14 +87,3 @@ If you prefer to run the components independently (for example, in separate term
    ```bash
    make analyze
    ```
-
----
-
-## Development / VS Code Devcontainer
-
-This repository includes a full **Devcontainer configuration** for VS Code. 
-
-If you open this folder in VS Code and click **Reopen in Container**, it will:
-- Automatically spin up the Redis Sentinel infrastructure.
-- Boot a Go 1.24 container that shares the same Docker network.
-- Pre-configure all `REDIS_*` environment variables so that you don't need to specify `REDIS_MODE=sentinel` manually. You can simply run `go run .`, `make worker`, etc. directly inside the integrated terminal.
